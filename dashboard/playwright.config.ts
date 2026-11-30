@@ -6,6 +6,7 @@ const config: PlaywrightTestConfig = {
   timeout: 120 * 1000,
   testDir: path.join(__dirname, "e2e"),
   retries: 2,
+  reporter: process.env.CI ? [["list"], ["github"], ["html", { open: "never" }]] : "list",
   outputDir: "test-results/",
   webServer: {
     command: "yarn run dev",
