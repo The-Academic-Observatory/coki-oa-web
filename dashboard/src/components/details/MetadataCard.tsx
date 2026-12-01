@@ -44,11 +44,14 @@ const MetadataCard = ({ entity, isMobile, ...rest }: MetadataCardProps) => {
     website = <MetadataLink icon="website" name="Website" target="_blank" rel="noreferrer" href={entity.url} />;
   }
 
+  // Ensuring the institution type tag comes through as capitalised
+  const capitalise = (text: string) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text);
+
   // Create tags
   let tags = [];
   if (entity.entity_type === "institution") {
     tags.push(entity.country_name);
-    tags.push(entity.institution_type);
+    tags.push(capitalise(entity.institution_type));
   } else {
     tags.push(entity.subregion);
     tags.push(entity.region);

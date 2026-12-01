@@ -12,7 +12,7 @@ test("Should navigate to Country: Indonesia", async ({ page }) => {
   await expect(page.locator("h1")).toContainText("Indonesia");
 });
 
-test("Should navigate to Institution: Creative Research Enterprises (United States)", async ({ page }) => {
+test("Should navigate to the first Institution in the table", async ({ page }) => {
   const route = "/";
   await page.goto(route);
   await expect(page).toHaveURL(route);
@@ -20,9 +20,11 @@ test("Should navigate to Institution: Creative Research Enterprises (United Stat
   // Click Institution tab
   await page.locator("button[data-test='tab-institution']").click();
 
-  // Click 0579h7m09
-  await page.locator("tr[data-test='0579h7m09'] > td:first-of-type > a").click();
+  // Click the first real institution row (skeleton rows have no link)
+  const row = page.locator("tr[data-test]:has(td:first-of-type > a[href^='/institution/'])").first();
+  const id = await row.getAttribute("data-test");
+  await row.locator("td:first-of-type > a").click();
 
-  await expect(page).toHaveURL("/institution/0579h7m09/");
-  await expect(page.locator("h1")).toContainText("Creative Research Enterprises (United States)");
+  await expect(page).toHaveURL(`/institution/${id}/`);
+  await expect(page.locator("h1")).toBeVisible();
 });

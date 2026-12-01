@@ -18,44 +18,11 @@ test("Country tab region filter: Europe", async ({ page, isMobile }) => {
 test("Country tab region filter: Oceania", async ({ page, isMobile }) => {
   await testRegionFilter("country", "Oceania", [{ id: "PYF", name: "French Polynesia" }], page, isMobile);
 });
-
-test("Institution tab region filter: Africa", async ({ page, isMobile }) => {
-  await testRegionFilter("institution", "Africa", [{ id: "046w98q07", name: "Ministério da Saúde" }], page, isMobile);
-});
-
-test("Institution tab region filter: Americas", async ({ page, isMobile }) => {
-  await testRegionFilter("institution", "Americas", [{ id: "02ed4cj64", name: "Creative Commons" }], page, isMobile);
-});
-
-test("Institution tab region filter: Asia", async ({ page, isMobile }) => {
-  await testRegionFilter(
-    "institution",
-    "Asia",
-    [{ id: "01pp5tt34", name: "Science Council of Japan" }],
-    page,
-    isMobile,
-  );
-});
-
-test("Institution tab region filter: Europe", async ({ page, isMobile }) => {
-  await testRegionFilter(
-    "institution",
-    "Europe",
-    [{ id: "00p574j49", name: "Institut za filozofiju" }],
-    page,
-    isMobile,
-  );
-});
-
-test("Institution tab region filter: Oceania", async ({ page, isMobile }) => {
-  await testRegionFilter(
-    "institution",
-    "Oceania",
-    [{ id: "04v9m3h35", name: "ARC Centre of Excellence for All-sky Astrophysics" }],
-    page,
-    isMobile,
-  );
-});
+for (const region of ["Africa", "Americas", "Asia", "Europe", "Oceania"]) {
+  test(`Institution tab region filter: ${region}`, async ({ page, isMobile }) => {
+    await testInstitutionRegionFilter(region, page, isMobile);
+  });
+}
 
 test("Country tab select countries filter", async ({ page, isMobile }) => {
   await testSelectEntitiesFilter(
@@ -98,20 +65,17 @@ test("Institution tab country filter", async ({ page, isMobile }) => {
     "institution-country-filter-accordion-item",
     "institution-country-filter-autocomplete",
     ["New Zealand", "Papua New Guinea"],
-    [
-      {
-        id: "01x6n0t15",
-        name: "Papua New Guinea Institute of Medical Research",
-      },
-      {
-        id: "048macv48",
-        name: "Pharmac",
-      },
-      { id: "0327mmx61", name: "Maurice Wilkins Centre" },
-      { id: "04sh9kd82", name: "Starship Children's Health" },
-    ],
+    [], // No hard-coded institutions: which ones are on the first page depends on the data
     page,
     isMobile,
+    {
+      param: "countries",
+      check: (items) => {
+        for (const item of items) {
+          expect(["NZL", "PNG"]).toContain(item.country_code);
+        }
+      },
+    },
   );
 });
 
@@ -133,9 +97,8 @@ async function openFiltersForm(platform: string, entityType: string, page: Page,
   if (entityType == "country") {
     await expect(page.locator("tr[data-test='IDN']", { hasText: "Indonesia" })).toContainText("Indonesia");
   } else if (entityType == "institution") {
-    await expect(
-      page.locator("tr[data-test='0579h7m09']", { hasText: "Creative Research Enterprises (United States)" }),
-    ).toContainText("Creative Research Enterprises (United States)");
+    // Wait for real institution rows (they contain a link, unlike the loading skeleton rows)
+    await expect(page.locator("tr[data-test] > td:first-of-type > a[href^='/institution/']").first()).toBeVisible();
   }
 
   // Click the filtering button for mobile.
@@ -176,6 +139,42 @@ async function testRegionFilter(
   }
 }
 
+async function testInstitutionRegionFilter(region: string, page: Page, isMobile: boolean) {
+  const platform = getPlatform(isMobile);
+  const form = await openFiltersForm(platform, "institution", page, isMobile);
+
+  // Mark checkbox as true
+  await form.locator(`label[data-test='region.${region}.value'][type='checkbox']`).click();
+  expect(await form.locator(`input[type='checkbox'][id='region.${region}.value']`).isChecked()).toBeTruthy();
+
+  // Start listening for the filtered API response before clicking Apply.
+  // The dashboard sends the region's subregions (not "regions") to the API.
+  const responsePromise = page.waitForResponse(
+    (response) =>
+      response.url().includes("/institutions?") && response.url().includes("subregions=") && response.status() === 200,
+    { timeout: 30_000 },
+  );
+  await form.locator(`button`, { hasText: "Apply" }).click();
+  const result = await (await responsePromise).json();
+
+  // The API returned institutions, all from the selected region
+  expect(result.items.length).toBeGreaterThan(0);
+  for (const item of result.items) {
+    expect(item.region).toBe(region);
+  }
+
+  // The table shows the first institution the API returned
+  const first = result.items[0];
+  await expect(page.locator(`tr[data-test='${first.id}']`)).toContainText(first.name);
+}
+
+interface ApiCheck {
+  // Query parameter the dashboard sends to the API for this filter
+  param: string;
+  // Assertions on the institutions the API returned
+  check: (items: Array<any>) => void;
+}
+
 async function testSelectEntitiesFilter(
   entityType: string,
   accordionItemDataTest: string,
@@ -187,6 +186,7 @@ async function testSelectEntitiesFilter(
   }>,
   page: Page,
   isMobile: boolean,
+  apiCheck?: ApiCheck,
 ) {
   const platform = getPlatform(isMobile);
   const form = await openFiltersForm(platform, entityType, page, isMobile);
@@ -223,8 +223,29 @@ async function testSelectEntitiesFilter(
     await page.waitForTimeout(1000);
   }
 
+  // Start listening for the filtered API response before clicking Apply
+  const responsePromise = apiCheck
+    ? page.waitForResponse(
+        (response) =>
+          response.url().includes("/institutions?") &&
+          response.url().includes(`${apiCheck.param}=`) &&
+          response.status() === 200,
+        { timeout: 30_000 },
+      )
+    : undefined;
+
   // Locate the "Apply" button
   await form.locator(`button`, { hasText: "Apply" }).click();
+
+  if (apiCheck && responsePromise) {
+    const result = await (await responsePromise).json();
+    expect(result.items.length).toBeGreaterThan(0);
+    apiCheck.check(result.items);
+
+    // The table shows the first institution the API returned
+    const first = result.items[0];
+    await expect(page.locator(`tr[data-test='${first.id}']`)).toContainText(first.name);
+  }
 
   // Assert that expected entities are in our list
   for (const { id, name } of expectedEntities) {
