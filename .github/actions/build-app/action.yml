@@ -110,7 +110,6 @@ runs:
       shell: bash
 
     - name: Pull Vercel Environment Information
-      working-directory: ./dashboard
       env:
         VERCEL_ORG_ID: ${{ inputs.vercel_org_id }}
         VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
@@ -118,7 +117,6 @@ runs:
       shell: bash
 
     - name: Build Project Artifacts
-      working-directory: ./dashboard
       env:
         VERCEL_ORG_ID: ${{ inputs.vercel_org_id }}
         VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
@@ -127,7 +125,6 @@ runs:
       shell: bash
 
     - name: Deploy Project Artifacts to Vercel
-      working-directory: ./dashboard
       env:
         VERCEL_ORG_ID: ${{ inputs.vercel_org_id }}
         VERCEL_PROJECT_ID: ${{ inputs.vercel_project_id }}
